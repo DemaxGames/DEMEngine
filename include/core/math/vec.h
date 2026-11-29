@@ -1,14 +1,19 @@
 #pragma once
 
 #include <cstddef>
-
+#include <string>
 
 namespace dem{
 namespace math{
     
 class vec2{
 public:
-    float data[2];
+   union{
+        struct{
+            float x, y;
+        };
+        float data[2];
+    };
     
     vec2();
     vec2(float a, float b);
@@ -29,6 +34,8 @@ public:
 
     float& operator[](size_t index);
     const float& operator[](size_t index) const;
+
+    operator std::string() const;
 };
 
 class vec3{
@@ -59,11 +66,18 @@ public:
 
     float& operator[](size_t index);
     const float& operator[](size_t index) const;
+
+    operator std::string() const;
 };
 
 class vec4{
 public:
-    float data[4];
+    union{
+        struct{
+            float x, y, z, w;
+        };
+        float data[4];
+    };
 
     vec4();
     vec4(float a, float b, float c, float d);
@@ -87,6 +101,8 @@ public:
 
     float& operator[](size_t index);
     const float& operator[](size_t index) const;
+
+    operator std::string() const;
 };
 
 float dot(vec2 a, vec2 b);

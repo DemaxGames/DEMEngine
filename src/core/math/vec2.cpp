@@ -81,4 +81,9 @@ float& math::vec2::operator[] (size_t index){
 const float& math::vec2::operator[] (size_t index) const{
     return data[index];
 }
+
+math::vec2::operator std::string() const{
+    return std::to_string(x) + " " + std::to_string(y);  
+}
+
 }

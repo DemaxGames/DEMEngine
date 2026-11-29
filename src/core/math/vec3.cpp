@@ -88,4 +88,8 @@ const float& math::vec3::operator[](size_t index) const{
     return data[index];
 }
 
+math::vec3::operator std::string() const{
+    return std::to_string(x) + " " + std::to_string(y) + " " + std::to_string(z);  
+}
+
 }

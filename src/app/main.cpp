@@ -303,15 +303,10 @@ void CheckLanding(){
 // ---------- plume ----------
 void UpdatePlume(){
     if(!plumeTransform) return;
-    if(thrust > 0.0f && timeWarp <= 1.0f && !landed){
-        plumeTransform->position = math::vec3(0.0f, -7.3f, 0.0);
-
-        // float zLen = 8.0f + (thrust / maxThrust) * 90.0f;
-        // plumeTransform->scale = vmake(10.0f, 10.0f, zLen);
-
-    } else {
-        plumeTransform->scale = vmake(1.f, 1.f, 0.0001f);
-    }
+    float scale = thrust/maxThrust;
+    float yOffset = -5.25 -  0.5 * scale;
+    plumeTransform->position = math::vec3(0.0, yOffset, 0.0);
+    plumeTransform->scale = math::vec3(5.0, 5.0 * scale, 5.0);
 }
 
 // ---------- orbit markers ----------
@@ -407,9 +402,7 @@ void UpdateHUD(){
         text += "WASD: pitch/yaw   QE: roll   Wheel: zoom   Mouse: camera\n";
         math::mat4 plumeMatrix = plumeTransform->GetModelMatrix();
         math::vec4 plumePosition = plumeMatrix[3];
-        text += "Plume: " + std::to_string(plumePosition[0]) + " " + std::to_string(plumePosition[1]) + " " + std::to_string(plumePosition[2]) + "\n";
-        text += "CSM: " + std::to_string(csmTransform->position.x) + " " + std::to_string(csmTransform->position.y) + " " + std::to_string(csmTransform->position.z) + "\n";
-
+        
         std::transform(text.begin(), text.end(), text.begin(), ::toupper);
     }
 
@@ -442,7 +435,7 @@ int main(){
     moonTexture.Load("assets/moon.png");
     csmTexture.Load("assets/csm.png");
     starsTexture.Load("assets/stars.png");
-    plumeTexture.Load("assets/cat.png");
+    plumeTexture.Load("assets/plume.png");
     markerTextures[0].Load("assets/prograde.png");
     markerTextures[1].Load("assets/retrograde.png");
     markerTextures[2].Load("assets/radial_out.png");
@@ -591,8 +584,14 @@ int main(){
     float deltaTime = 0.0f;
     int frameCounter = 0;
 
+    float start = glfwGetTime();
+
+    bool once = false;
+
     while(!Renderer::Render()){
         frameCounter++;
+
+
 
         if(!gameOver){
             UpdateInput(deltaTime);

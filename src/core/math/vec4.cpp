@@ -105,4 +105,9 @@ float& math::vec4::operator[](size_t index){
 const float& math::vec4::operator[](size_t index) const{
     return data[index];
 }
+
+math::vec4::operator std::string() const{
+    return std::to_string(x) + " " + std::to_string(y) + " " + std::to_string(z) + " " + std::to_string(w);  
+}
+
 }
