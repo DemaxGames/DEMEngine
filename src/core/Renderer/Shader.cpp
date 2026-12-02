@@ -1,4 +1,5 @@
 #include "core/Renderer/Shader.h"
+#include <cstring>
 
 namespace dem{
 
@@ -21,18 +22,20 @@ void Renderer::Shader::Create(GLenum shaderType, std::string sourcePath){
 int Renderer::Shader::Compile(){
     Logger::get()->log("Compiling shader " + sourceFile);
 
-    FILE* file = fopen(sourceFile.data(), "r");
+    FILE* file = fopen(sourceFile.data(), "rb");
     if(file == NULL){
         Logger::get()->log("ERROR: cannot find file:");
         Logger::get()->log(sourceFile);
         return -1;
     }
     char* src = new char[std::filesystem::file_size(sourceFile) + 1];
-    if(!fread(src, std::filesystem::file_size(sourceFile), 1, file)){
-        Logger::get()->log("ERROR: could not read from file: " + sourceFile);
+    ssize_t bytes_read = fread(src, 1, std::filesystem::file_size(sourceFile), file);
+    if(ferror(file)){
+        Logger::get()->log("ERROR: could not read from file: " + sourceFile + " " + strerror(errno));
         return -1;
     }
-    src[std::filesystem::file_size(sourceFile)] = '\0';
+
+    src[bytes_read] = '\0';
     glShaderSource(gl, 1, &src, NULL);
     glCompileShader(gl);
     GLint status;

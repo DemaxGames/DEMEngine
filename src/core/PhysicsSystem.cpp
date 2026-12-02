@@ -158,10 +158,10 @@ void PhysicsSystem::Update(float deltaTime){
             rb->forceAccumulator = externalForce;
 
             // Apply gravity (always, even during warp - orbits propagate)
-            ApplyGravity(rb, transform, dt);
+            // ApplyGravity(rb, transform, dt);
 
             // Apply atmospheric drag (even during warp)
-            ApplyAtmosphericDrag(rb, transform, dt);
+            // ApplyAtmosphericDrag(rb, transform, dt);
 
             // Integrate velocity and advance position
             rb->Integrate(dt);

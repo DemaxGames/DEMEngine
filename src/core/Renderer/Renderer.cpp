@@ -6,6 +6,7 @@
 #include "core/Components/MeshRenderer.h"
 #include "core/Components/LightSourceComponent.h"
 #include "core/Components/TextRenderer.h"
+#include "core/Components/VolumetricRenderer.h"
 #include "core/Renderer/TextRendering.h"
 
 namespace dem{
@@ -16,6 +17,11 @@ int counter;
 
 Image* image;
 Renderer::GLImage* glImage;
+
+math::mat4 projection;
+math::mat4 model_matrix;
+math::mat4 view_matrix;
+math::vec3 view_pos;
 
 void APIENTRY openGLDebugCallback(GLenum source, GLenum type, GLuint id, 
                                   GLenum severity, GLsizei length, 
@@ -80,8 +86,9 @@ int Renderer::Init(int width, int height){
 void RenderText(TextRenderer* textRenderer){
     if(textRenderer->HasChanged()) textRenderer->LoadOffsets();
 
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);  
     glUseProgram(Renderer::sharedProgram->gl);
-
+    
     glUniform2fv(Renderer::offsets_location, 256, textRenderer->offsets->data);
     glUniform3fv(Renderer::textureUV_location, 256, textRenderer->textureUV->data);
     glUniform3fv(Renderer::color_location, 1, textRenderer->color.data);
@@ -118,6 +125,58 @@ math::vec3 TransformPointColumnMajor(const math::mat4& mat, const math::vec3& po
     return result;
 }
 
+void RenderMesh(MeshRenderer *meshRenderer, TransformComponent *transform, LightSourceComponent *light){
+    glUseProgram(meshRenderer->material->program.gl);
+
+    glActiveTexture(meshRenderer->material->glImage.slot);
+
+
+    glUniform3fv(meshRenderer->material->viewPos_location, 1, (GLfloat*)view_pos.data);
+    glUniformMatrix4fv(meshRenderer->material->mat4_projection_location, 1, GL_FALSE, (GLfloat*)projection.data);
+    glUniformMatrix4fv(meshRenderer->material->mat4_view_location, 1, GL_FALSE, (GLfloat*)view_matrix.data);
+    glBindTexture(GL_TEXTURE_2D, meshRenderer->material->glImage.gl);
+    glUniform1i(meshRenderer->material->sampler2D_tex, meshRenderer->material->glImage.slot - GL_TEXTURE0);
+
+    if(light != NULL){
+        glUniform3fv(meshRenderer->material->lightPos_location, 1, (GLfloat*)&light->transform->position);
+        glUniform3fv(meshRenderer->material->lightColor_location, 1, (GLfloat*)&light->color);
+    }
+
+    model_matrix = transform->GetModelMatrix();
+    
+    glUniformMatrix4fv(meshRenderer->material->mat4_model_location, 1, GL_FALSE, (GLfloat*)model_matrix.data);
+    glBindVertexArray(meshRenderer->VAO.gl);
+    glDrawArrays(GL_TRIANGLES, 0, meshRenderer->VAO.VBO.data_size / 3);
+}
+
+void RenderVolume(VolumetricRenderer *volumeRenderer,  TransformComponent *transform){
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_FRONT);
+    glDepthMask(GL_FALSE);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+    glUseProgram(volumeRenderer->material->program.gl);
+
+    glUniform3fv(volumeRenderer->material->viewPos_location, 1, (GLfloat*)view_pos.data);
+    glUniformMatrix4fv(volumeRenderer->material->mat4_projection_location, 1, GL_FALSE, (GLfloat*)projection.data);
+    glUniformMatrix4fv(volumeRenderer->material->mat4_view_location, 1, GL_FALSE, (GLfloat*)view_matrix.data);
+
+    model_matrix = transform->GetModelMatrix();
+    
+    glUniformMatrix4fv(volumeRenderer->material->mat4_model_location, 1, GL_FALSE, (GLfloat*)model_matrix.data);
+    glBindVertexArray(volumeRenderer->VAO.gl);
+    glDrawArrays(GL_TRIANGLES, 0, volumeRenderer->VAO.VBO.data_size / 3);
+
+    math::mat4 inverseModel_matrix = model_matrix;
+    inverseModel_matrix.inverse();
+
+    glUniformMatrix4fv(glGetUniformLocation(volumeRenderer->material->program.gl, "uInvModel"), 1, GL_FALSE, (GLfloat*)inverseModel_matrix.data);
+
+    glDepthMask(GL_TRUE);
+    glCullFace(GL_BACK);
+    glDisable(GL_CULL_FACE);
+}
+
 int Renderer::Render(){
     TransformComponent* cameraTransform;
     CameraComponent* camera;
@@ -141,7 +200,7 @@ int Renderer::Render(){
         return glfwWindowShouldClose(window);
     }
     
-    LightSourceComponent* light;
+    LightSourceComponent* light = NULL;
 
     for(int i = 0; i < ecs::entities.size(); i++){
         light = ecs::entities[i].GetComponent<LightSourceComponent>();
@@ -150,10 +209,10 @@ int Renderer::Render(){
         }
     }
 
-    math::mat4 projection = camera->GetProjectionMatrix();
-    math::mat4 model_matrix;
-    math::mat4 view_matrix = camera->GetViewMatrix();
-    math::vec3 view_pos = cameraTransform->GetWorldPosition();
+    projection = camera->GetProjectionMatrix();
+    model_matrix;
+    view_matrix = camera->GetViewMatrix();
+    view_pos = cameraTransform->GetWorldPosition();
 
     // Logger::get()->log("ViewPos: ", view_pos);
 
@@ -163,39 +222,29 @@ int Renderer::Render(){
     TransformComponent* transform = nullptr;
     MeshRenderer* meshRenderer;
     TextRenderer* textRenderer;
+    VolumetricRenderer* volumeRenderer;
     
     for(int i = 0; i < ecs::entities.size(); i++){
-        meshRenderer = ecs::entities[i].GetComponent<MeshRenderer>();
-        textRenderer = ecs::entities[i].GetComponent<TextRenderer>();
         transform = ecs::entities[i].GetComponent<TransformComponent>();
         if(transform == nullptr) continue;
+
+        meshRenderer = ecs::entities[i].GetComponent<MeshRenderer>();
+        if(meshRenderer != NULL){
+            RenderMesh(meshRenderer, transform, light);
+            continue;
+        }
+
+        textRenderer = ecs::entities[i].GetComponent<TextRenderer>();
         if(textRenderer != NULL){
             RenderText(textRenderer);
             continue;
         }
-        if(meshRenderer == NULL) continue;
-        //Logger::get()->log("got entity with id: ", (unsigned)ecs::entities[i].id);
-        glUseProgram(meshRenderer->material->program.gl);
 
-        glActiveTexture(meshRenderer->material->glImage.slot);
-
-
-        glUniform3fv(meshRenderer->material->viewPos_location, 1, (GLfloat*)view_pos.data);
-        glUniformMatrix4fv(meshRenderer->material->mat4_projection_location, 1, GL_FALSE, (GLfloat*)projection.data);
-        glUniformMatrix4fv(meshRenderer->material->mat4_view_location, 1, GL_FALSE, (GLfloat*)view_matrix.data);
-        glBindTexture(GL_TEXTURE_2D, meshRenderer->material->glImage.gl);
-        glUniform1i(meshRenderer->material->sampler2D_tex, meshRenderer->material->glImage.slot - GL_TEXTURE0);
-
-        if(light != NULL){
-            glUniform3fv(meshRenderer->material->lightPos_location, 1, (GLfloat*)&light->transform->position);
-            glUniform3fv(meshRenderer->material->lightColor_location, 1, (GLfloat*)&light->color);
+        volumeRenderer = ecs::entities[i].GetComponent<VolumetricRenderer>();
+        if(volumeRenderer != NULL){
+            RenderVolume(volumeRenderer, transform);
+            continue;
         }
-
-        model_matrix = transform->GetModelMatrix();
-        
-        glUniformMatrix4fv(meshRenderer->material->mat4_model_location, 1, GL_FALSE, (GLfloat*)model_matrix.data);
-        glBindVertexArray(meshRenderer->VAO.gl);
-        glDrawArrays(GL_TRIANGLES, 0, meshRenderer->VAO.VBO.data_size / 3);
     }
 
     glfwSwapBuffers(window);

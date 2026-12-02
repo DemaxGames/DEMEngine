@@ -11,6 +11,7 @@
 
 
 #define PI 3.141592f
+#define FPSPOOLSIZE 250
 
 using namespace dem;
 
@@ -57,6 +58,7 @@ ecs::Entity earthEntity, moonEntity, csmEntity, cameraEntity, lightEntity, hudEn
 ecs::Entity starEntity;
 ecs::Entity plumeEntity;
 ecs::Entity markerEntities[6]; // prograde, retrograde, radial_out, radial_in, normal, antinormal
+ecs::Entity volumeEntity;
 
 TransformComponent* earthTransform = nullptr;
 TransformComponent* moonTransform = nullptr;
@@ -74,7 +76,7 @@ TextRenderer* hudText = nullptr;
 PhysicsSystem physics;
 
 // meshes / textures
-Mesh sphereMesh, csmMesh, quadMesh;
+Mesh sphereMesh, csmMesh, quadMesh, cubeMesh;
 Image earthTexture, moonTexture, csmTexture, starsTexture, plumeTexture;
 Image markerTextures[6];
 Material* earthMat = nullptr;
@@ -84,6 +86,7 @@ Material* quadMat = nullptr;
 Material* starsMat = nullptr;
 Material* plumeMat = nullptr;
 Material* markerMats = nullptr;
+Material* volumeMaterial = nullptr;
 CharSet font;
 
 // game state
@@ -114,6 +117,9 @@ std::string deathMessage = "MISSION FAILED";
 const char* markerNames[6] = {
     "PROGRADE", "RETROGRADE", "RADIAL OUT", "RADIAL IN", "NORMAL", "ANTI-NORMAL"
 };
+
+int fps;
+float frameTimePool[FPSPOOLSIZE];
 
 // ---------- orbit math ----------
 struct OrbitData{
@@ -400,8 +406,7 @@ void UpdateHUD(){
     } else {
         text = "H: orbit info   K/L: warp   Shift/Ctrl: thrust   X: cut\n";
         text += "WASD: pitch/yaw   QE: roll   Wheel: zoom   Mouse: camera\n";
-        math::mat4 plumeMatrix = plumeTransform->GetModelMatrix();
-        math::vec4 plumePosition = plumeMatrix[3];
+        text += "fps: " + std::to_string(fps) + "\n";
         
         std::transform(text.begin(), text.end(), text.begin(), ::toupper);
     }
@@ -420,6 +425,7 @@ int main(){
     ecs::RegisterComponent<TextRenderer>();
     ecs::RegisterComponent<LightSourceComponent>();
     ecs::RegisterComponent<Rigidbody>();
+    ecs::RegisterComponent<VolumetricRenderer>();
 
     Renderer::Init(1920, 1080);
     Input::Init();
@@ -430,6 +436,7 @@ int main(){
     sphereMesh.Load("assets/sphere.obj");
     csmMesh.Load("assets/CSM.obj");
     quadMesh.Load("assets/quad.obj");
+    cubeMesh.Load("examples/cube.obj");
 
     earthTexture.Load("assets/earth.png");
     moonTexture.Load("assets/moon.png");
@@ -451,6 +458,7 @@ int main(){
     starsMat = new Material();
     plumeMat = new Material();
     markerMats = new Material[6]();
+    volumeMaterial = new Material();
 
     earthMat->glImage.image = &earthTexture;
     earthMat->Load();
@@ -470,6 +478,8 @@ int main(){
         markerMats[i].glImage.image = &(markerTextures[i]);
         markerMats[i].Load();
     }
+    volumeMaterial->fragment.sourceFile = "examples/volume.frag";
+    volumeMaterial->Load();
 
     // NOTE: markers need individual textures but share quadMat's shader program.
     // For now all markers use plume.png; you can swap per-marker material later.
@@ -507,7 +517,7 @@ int main(){
     // CSM
     csmEntity = ecs::CreateEntity();
     csmTransform = csmEntity.AddComponent<TransformComponent>();
-    csmTransform->position = vmake(t_earthRadius + 100.0f, 0.0f, 0.0f);
+    csmTransform->position = vmake(50.0f, 0.0f, 0.0f);
     csmTransform->rotation = vmake(0.0f, -PI * 0.5f, -PI * 0.5f);
     csmTransform->scale = vmake(2.0f, 2.0f, 2.0f);
     csmRigidbody = csmEntity.AddComponent<Rigidbody>();
@@ -530,6 +540,19 @@ int main(){
         MeshRenderer* r = plumeEntity.AddComponent<MeshRenderer>();
         r->mesh = &quadMesh; r->material = plumeMat; r->Load();
     }
+
+    volumeEntity = ecs::CreateEntity();
+    TransformComponent *volumeTransform = volumeEntity.AddComponent<TransformComponent>();
+    volumeTransform->parent = csmTransform;
+    volumeTransform->position = dem::math::vec3(6.0, 0.0, 0.0);
+    volumeTransform->scale = dem::math::vec3(3.5, 1.2, 2.0);
+    {
+        VolumetricRenderer *volumeRenderer = volumeEntity.AddComponent<VolumetricRenderer>();
+        volumeRenderer->pMesh = &cubeMesh;
+        volumeRenderer->material = volumeMaterial;
+        volumeRenderer->Load();
+    }
+
 
     // Orbit markers (6 billboards)
     for(int i = 0; i < 6; i++){
@@ -590,7 +613,12 @@ int main(){
 
     while(!Renderer::Render()){
         frameCounter++;
-
+        frameTimePool[frameCounter % FPSPOOLSIZE] = deltaTime;
+        if(frameCounter % FPSPOOLSIZE == 0){
+            float sum = 0;
+            for(int i = 0; i < FPSPOOLSIZE; i++) sum += frameTimePool[frameCounter % FPSPOOLSIZE];
+            fps = (int)((float) FPSPOOLSIZE / sum);
+        }
 
 
         if(!gameOver){
@@ -600,7 +628,7 @@ int main(){
             physics.Update(deltaTime);
 
             UpdateCamera();
-            CheckLanding();
+            // CheckLanding();
             UpdatePlume();
             UpdateMarkers();
             UpdateHUD();

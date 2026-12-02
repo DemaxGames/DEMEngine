@@ -16,6 +16,7 @@ set(SRC_FILES
     Components/Rigidbody.cpp
     Components/TextRenderer.cpp
     Components/TransformComponent.cpp
+    Components/VolumetricRenderer.cpp
     ECS/ecs.cpp
     ECS/Entity.cpp
     Engine/Image.cpp

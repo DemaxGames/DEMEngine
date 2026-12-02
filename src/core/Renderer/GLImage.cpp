@@ -3,9 +3,7 @@
 
 int textureSlotCount = 0;
 
-dem::Renderer::GLImage::GLImage(dem::Image* image_ptr){
-    if(image_ptr == NULL) return;
-    image = image_ptr;
+dem::Renderer::GLImage::GLImage(dem::Image* image_ptr) : image(image_ptr){
     return;
 }
 
